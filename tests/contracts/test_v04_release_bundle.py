@@ -36,7 +36,7 @@ def test_v04_unifies_nineteen_qualified_tasks() -> None:
     assert index["scenario_count"] == 76
     assert index["online_scenario_count"] == 19
     assert index["total_protocol_condition_count"] == 95
-    assert index["dependency_point_count"] == 53
+    assert index["dependency_point_count"] == 52
     assert index["human_review_passed_task_count"] == 19
     assert index["automated_audit_complete_task_count"] == 19
     assert index["community_preview_ready"] is True

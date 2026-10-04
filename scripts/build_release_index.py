@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = "v0.3"
-RELEASE_VERSION = "0.3.0"
+RELEASE_VERSION = "0.3.1"
 RELEASE_DIR = ROOT / "manifests" / "release" / RELEASE
 OFFICIAL_CONFIG = ROOT / "configs" / "tasks" / "commit0_official_tasks.v0.3.json"
 CURATED_CONFIG = ROOT / "configs" / "tasks" / "commit0_curated_tasks.v0.3.json"

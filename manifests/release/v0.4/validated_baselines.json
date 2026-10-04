@@ -2,7 +2,15 @@
   "bundles": [
     {
       "path": "manifests/release/v0.4/baselines/qwen35-9b-wcwidth-single-v01/run_bundle.json",
-      "sha256": "15629e280efc872d60c2444a355d827c1e3fa83522ef387fe66f03aaec11e06a"
+      "sha256": "15629e280efc872d60c2444a355d827c1e3fa83522ef387fe66f03aaec11e06a",
+      "task_local_release_compatibility": {
+        "changed_task_ids": [
+          "asyncodebench:filesystem_spec"
+        ],
+        "current_release_index_sha256": "d6e18dfa49a1035ea988ebef3c77aa920ba7d62ed07d6f802859a3090833bb81",
+        "reason": "v0.3.1 corrects only the unrelated filesystem_spec topology from three dependency points to the paper-defined two",
+        "recorded_release_index_sha256": "fd45ae3d382cfd386eb5af86a7ac94aa15196d69b99120ebd62faa1019360936"
+      }
     }
   ],
   "release": "v0.4",

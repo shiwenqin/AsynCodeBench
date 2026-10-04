@@ -36,7 +36,7 @@
   ],
   "release": "v0.3",
   "release_stage": "community_preview",
-  "release_version": "0.3.0",
+  "release_version": "0.3.1",
   "schema_version": "asyncodebench-release-tasks-v1",
   "stable_release_ready": false,
   "task_count": 15,

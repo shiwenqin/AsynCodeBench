@@ -40,7 +40,7 @@
   ],
   "release": "v0.4",
   "release_stage": "stable",
-  "release_version": "0.4.1",
+  "release_version": "0.4.2",
   "schema_version": "asyncodebench-release-tasks-v1",
   "stable_release_ready": true,
   "task_count": 19,
@@ -48,6 +48,6 @@
   "validated_baseline_bundle_count": 1,
   "validated_baseline_registry": {
     "path": "manifests/release/v0.4/validated_baselines.json",
-    "sha256": "42886036a2bdd942d010eb829bbb869b3e06c4239ec8afb580135ba37ce35269"
+    "sha256": "e35961e3474b8092d981dc28e04cd0293ae63a1b8d22ba160d64a56b2092de26"
   }
 }

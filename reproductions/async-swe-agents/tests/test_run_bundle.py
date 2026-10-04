@@ -594,7 +594,7 @@ def test_cli_reports_release_and_review_status(capsys):
     assert status["scenario_count"] == 76
     assert status["online_scenario_count"] == 19
     assert status["total_protocol_condition_count"] == 95
-    assert status["dependency_point_count"] == 53
+    assert status["dependency_point_count"] == 52
     assert status["automated_audit_complete_task_count"] == 19
     assert status["human_review_complete_task_count"] == 19
     assert status["human_review_passed_task_count"] == 19

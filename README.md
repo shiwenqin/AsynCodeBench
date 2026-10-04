@@ -4,7 +4,7 @@
 
 **Dependency-centric evaluation of asynchronous multi-agent coding**
 
-[![Release](https://img.shields.io/badge/release-v0.4.1-orange.svg)](manifests/release/v0.4/official_tasks.json)
+[![Release](https://img.shields.io/badge/release-v0.4.2-orange.svg)](manifests/release/v0.4/official_tasks.json)
 [![Tasks](https://img.shields.io/badge/tasks-19-4C78A8.svg)](manifests/release/v0.4/task_index.json)
 [![Protocols](https://img.shields.io/badge/protocols-5-59A14F.svg)](configs/evaluation/protocol_registry.v2.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -19,7 +19,7 @@ produce, communicate, and integrate dependent changes. It evaluates the same
 protocols, with checkpointed dependency probes that expose *when* and *where*
 collaboration succeeds or breaks.
 
-> **Release status:** v0.4.1 community preview. The task set, protocol
+> **Release status:** v0.4.2 stable release. The task set, protocol
 > contracts, execution budget, and result-validity rules are frozen for
 > comparable runs.
 

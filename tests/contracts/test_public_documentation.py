@@ -27,7 +27,7 @@ def test_readme_is_a_concise_community_entry_point():
     assert readme.startswith("# AsynCodeBench\n")
     assert "19 repository-level tasks" in readme
     assert "five controlled single- and multi-agent" in readme
-    assert "v0.4.1 community preview" in readme
+    assert "v0.4.2 stable release" in readme
     assert "## Quick Start" in readme
     assert "scripts/run_asyncodebench_five_protocols_env.sh" in readme
     assert "## Repository Map" in readme

@@ -42,7 +42,7 @@ def test_release_contains_only_the_15_core_tasks():
     assert official["task_count"] == 15
     assert index["task_count"] == 15
     assert index["scenario_count"] == 60
-    assert index["dependency_point_count"] == 45
+    assert index["dependency_point_count"] == 44
     assert official["human_review_complete_task_count"] == 15
     assert index["human_review_complete_task_count"] == 15
     assert official["human_review_passed_task_count"] == 15

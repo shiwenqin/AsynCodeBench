@@ -1,7 +1,7 @@
 {
   "automated_audit_complete_task_count": 15,
   "community_preview_ready": true,
-  "dependency_point_count": 45,
+  "dependency_point_count": 44,
   "execution_profile": {
     "path": "configs/evaluation/official_execution_profile.v2.json",
     "profile_id": "asyncodebench-v0.3-standard-100",
@@ -26,7 +26,7 @@
   ],
   "release": "v0.3",
   "release_stage": "community_preview",
-  "release_version": "0.3.0",
+  "release_version": "0.3.1",
   "scenario_count": 60,
   "schema_version": "asyncodebench-task-index-v1",
   "stable_release_ready": false,
@@ -916,30 +916,30 @@
         },
         "annotation_b": {
           "path": "manifests/annotations/asyncodebench_v0.3/filesystem_spec/annotator_b.json",
-          "sha256": "97f3bc09ec7f3a85b83bd18b11f900f1dccda4be68c3b9442f1cfedc419133c3"
+          "sha256": "76797bb5762fa6c75693bda1019bd333fe1ba60fe10fe70097b61e668beaaea8"
         },
         "metrics": {
           "path": "manifests/pilot/v0.3/metrics/commit0_filesystem_spec_async_metrics.json",
-          "sha256": "72154499ca3f1e35311819670d4ea0bb29eb51ca35dada9027ce1ed23a1eef91"
+          "sha256": "ac3f202a9f3edeeaeb1f569f58502cc9d3b5b6a3605b0052241aa7d922d833a6"
         },
         "quality": {
           "path": "manifests/pilot/v0.3/quality/commit0_filesystem_spec.json",
-          "sha256": "5ddf92e029f1b5e871c957bfb8a820609215fd793aa3de4f402119426b129ce3"
+          "sha256": "9f381a4ede091a626912d45ddc0d7833c9205788d60f9116f56e729cb52341a5"
         },
         "scenarios": {
           "path": "manifests/pilot/v0.3/scenarios/commit0_filesystem_spec.json",
-          "sha256": "b79353328d03e90107f285cce72965d3443c15ce327858d60a0ef764d228a436"
+          "sha256": "cf3e5577945b58d84730352768ed7641913c8d90223330b1631d6d0ca1617d9f"
         },
         "task": {
           "path": "manifests/pilot/v0.3/tasks/commit0_filesystem_spec.json",
-          "sha256": "a1829e955e1a050ab6c9b4b4286f166325a48d3519a3081ff8649fa59815e966"
+          "sha256": "a21bc9cc3f5550b69d7b1a516224cba022e2377410dc8348a345b0a759f1914f"
         }
       },
-      "dependency_point_count": 3,
+      "dependency_point_count": 2,
       "parallelizability": "partially_parallelizable",
       "protocols": {
         "async_private": {
-          "agent_count": 4,
+          "agent_count": 3,
           "communication_condition": "none_in_flight",
           "concurrent_execution": true,
           "execution_mode": "async_private",
@@ -947,7 +947,7 @@
           "source_scenario_id": "commit0-filesystem-spec.async-private.v0.3"
         },
         "caid_manager": {
-          "agent_count": 4,
+          "agent_count": 3,
           "communication_condition": "structured_message_and_artifact",
           "concurrent_execution": true,
           "execution_mode": "async_message",
@@ -955,7 +955,7 @@
           "source_scenario_id": "commit0-filesystem-spec.async-message.v0.3"
         },
         "serial_specialists": {
-          "agent_count": 4,
+          "agent_count": 3,
           "communication_condition": "completed_artifact_handoff",
           "concurrent_execution": false,
           "execution_mode": "serial_specialists",

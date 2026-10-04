@@ -56,6 +56,48 @@ def artifact(path: Path) -> dict[str, str]:
     }
 
 
+def baseline_has_task_local_release_compatibility(
+    root: Path, entry: dict, path: Path, result: dict
+) -> bool:
+    """Accept an immutable run across an unrelated release-index correction.
+
+    The normal validator still checks the run against every current task-level
+    artifact. This exception applies only when that succeeds and the sole
+    difference is the checksum of the release-wide index.
+    """
+    compatibility = entry.get("task_local_release_compatibility")
+    if not isinstance(compatibility, dict):
+        return False
+    if result.get("issues") != ["recorded_release_index_mismatch"]:
+        return False
+    if not result.get("eligibility", {}).get("official_aggregate"):
+        return False
+    reason = compatibility.get("reason")
+    changed_task_ids = compatibility.get("changed_task_ids")
+    if not isinstance(reason, str) or not reason.strip():
+        return False
+    if not isinstance(changed_task_ids, list) or not all(
+        isinstance(task_id, str) for task_id in changed_task_ids
+    ):
+        return False
+    if result.get("task_id") in changed_task_ids:
+        return False
+
+    bundle = load_json(path)
+    recorded_index = bundle.get("release_index", {})
+    if compatibility.get("recorded_release_index_sha256") != recorded_index.get(
+        "sha256"
+    ):
+        return False
+    release = bundle.get("release")
+    if not isinstance(release, str) or re.fullmatch(r"v[0-9]+\.[0-9]+", release) is None:
+        return False
+    current_index = root / "manifests" / "release" / release / "task_index.json"
+    if not current_index.is_file():
+        return False
+    return compatibility.get("current_release_index_sha256") == sha256(current_index)
+
+
 def validate_baselines(root: Path, registry: dict, task_ids: set[str], validate_fn=None) -> int:
     """Count only in-tree bundles that pass the official result validator."""
     if registry.get("schema_version") != "asyncodebench-validated-baselines-v1" or registry.get("release") != "v0.4":
@@ -93,7 +135,13 @@ def validate_baselines(root: Path, registry: dict, task_ids: set[str], validate_
                 os.environ.pop("ASYNCODEBENCH_ROOT", None)
             else:
                 os.environ["ASYNCODEBENCH_ROOT"] = previous_root
-        if result.get("status") != "valid" or not result.get("eligibility", {}).get("official_aggregate"):
+        current_valid = result.get("status") == "valid" and result.get(
+            "eligibility", {}
+        ).get("official_aggregate")
+        task_local_compatible = baseline_has_task_local_release_compatibility(
+            root, entry, path, result
+        )
+        if not current_valid and not task_local_compatible:
             raise ValueError(f"baseline does not pass official validation: {name}: {result.get('issues')}")
         if result.get("task_id") not in task_ids:
             raise ValueError(f"baseline task is outside the v0.4 release: {name}")
@@ -242,7 +290,7 @@ def build_documents() -> tuple[dict, dict]:
         "human_review_policy": HUMAN_POLICY,
         "release": "v0.4",
         "release_stage": "stable" if stable_release_ready else "community_preview",
-        "release_version": "0.4.1",
+        "release_version": "0.4.2",
         "stable_release_ready": stable_release_ready,
         "task_count": len(tasks),
         "validated_baseline_bundle_count": baseline_count,
@@ -273,7 +321,7 @@ def build_documents() -> tuple[dict, dict]:
     if (len(tasks), index["scenario_count"], index["dependency_point_count"]) != (
         19,
         76,
-        53,
+        52,
     ):
         raise ValueError("unexpected unified v0.4 release composition")
     return index, official
