@@ -7,10 +7,12 @@
 #   smoke [task]          two-iteration exploratory run (never official)
 #   run <task|group>...   official five-protocol runs; groups: core, tvm, all
 #   validate [run-ver]    validate-run every bundle of one RUN_VERSION
+#   report <run-ver>...   per-task reports and a protocol summary (core tasks)
 #   shell | <command>     interactive shell or arbitrary command
 set -euo pipefail
 
 runner_root=/opt/asyncodebench/reproductions/async-swe-agents
+repo_root="$(cd "$runner_root/../.." && pwd)"
 cd "$runner_root"
 
 core_tasks=(
@@ -26,7 +28,7 @@ data_root="${ASYNCODEBENCH_EIDF_DATA_ROOT:-}"
 python_bin="$runner_root/.venv/bin/python"
 
 usage() {
-  sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 load_env() {
@@ -273,6 +275,117 @@ cmd_validate() {
   [[ "$invalid" -eq 0 ]]
 }
 
+# Later RUN_VERSIONs override earlier ones per task and protocol, so reruns of
+# infrastructure-invalid runs can be listed after the original campaign.
+cmd_report() {
+  load_env
+  [[ "$#" -gt 0 ]] || { echo "report needs at least one RUN_VERSION" >&2; exit 2; }
+  local out
+  out="${data_root:-$HOME/asyncodebench-data}/reports/$MODEL_TAG/$(IFS=+; echo "$*")"
+  mkdir -p "$out"
+  local extra=() failures=() run_args=() labels=()
+  local task protocol version run_dir chosen chosen_version
+  if [[ "${REPORT_ALLOW_INVALID:-0}" == "1" ]]; then
+    extra=(--allow-invalid-bundle)
+  fi
+  for task in "${core_tasks[@]}"; do
+    run_args=()
+    labels=()
+    for protocol in single serial_specialists async_private caid_manager async_manager; do
+      chosen=""
+      for version in "$@"; do
+        run_dir="reproductions/async-swe-agents/outputs/asyncodebench/v0.3/$MODEL_TAG/$task/$protocol/$version"
+        if [[ -d "$repo_root/$run_dir" ]]; then
+          chosen="$run_dir"
+          chosen_version="$version"
+        fi
+      done
+      if [[ -n "$chosen" ]]; then
+        run_args+=(--run "$protocol=$chosen")
+        labels+=("$protocol@$chosen_version")
+      fi
+    done
+    if [[ "${#run_args[@]}" -eq 0 ]]; then
+      continue
+    fi
+    echo "[report] $task: ${labels[*]}"
+    if ! (cd "$repo_root" && "$python_bin" scripts/summarize_model_task_runs.py \
+        --task "$task" \
+        --model-tag "$MODEL_TAG" \
+        --model "$LLM_MODEL" \
+        --metrics "manifests/pilot/v0.3/metrics/commit0_${task//-/_}_async_metrics.json" \
+        --output-dir "$out" \
+        "${run_args[@]}" "${extra[@]}") >"$out/$task.summarize.log" 2>&1; then
+      failures+=("$task")
+      tail -n 3 "$out/$task.summarize.log" >&2
+    fi
+  done
+  if [[ "${#failures[@]}" -gt 0 ]]; then
+    echo "[report] summarizer failed for: ${failures[*]} (see $out/<task>.summarize.log)" >&2
+  fi
+
+  "$python_bin" - "$out" "$MODEL_TAG" <<'PY'
+import csv
+import sys
+from pathlib import Path
+
+out, tag = Path(sys.argv[1]), sys.argv[2]
+order = ["single", "serial_specialists", "async_private", "caid_manager", "async_manager"]
+suffix = f"_{tag}_metrics_table.csv"
+rows = []
+for path in sorted(out.glob(f"*{suffix}")):
+    task = path.name[: -len(suffix)]
+    rows.extend({"task": task, **row} for row in csv.DictReader(path.open(encoding="utf-8")))
+if not rows:
+    sys.exit("[report] no task reports were written")
+
+fields = []
+for row in rows:
+    fields.extend(key for key in row if key not in fields)
+with (out / "all_tasks_metrics.csv").open("w", newline="", encoding="utf-8") as handle:
+    writer = csv.DictWriter(handle, fieldnames=fields)
+    writer.writeheader()
+    writer.writerows(rows)
+
+
+def number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def pass_rate(row):
+    passed, total = number(row.get("final_tests_passed")), number(row.get("final_tests_total"))
+    return passed / total if passed is not None and total else None
+
+
+def mean(values):
+    values = [value for value in values if value is not None]
+    return f"{sum(values) / len(values):.3f}" if values else "-"
+
+
+lines = ["protocol\truns\teligible\tsolved\tmean_pass_rate\tmean_ADPR\tmean_tokens_M\truntime_h"]
+for mode in [mode for mode in order if any(row["mode"] == mode for row in rows)]:
+    group = [row for row in rows if row["mode"] == mode]
+    tokens = [number(row.get("total_tokens")) for row in group]
+    lines.append("\t".join([
+        mode,
+        str(len(group)),
+        str(sum(row.get("official_aggregate_eligible") == "True" for row in group)),
+        str(sum(row.get("final_success") == "True" for row in group)),
+        mean(pass_rate(row) for row in group),
+        mean(number(row.get("final_integrated_ADPR")) for row in group),
+        mean(value / 1e6 if value is not None else None for value in tokens),
+        f"{sum(number(row.get('runtime_seconds')) or 0 for row in group) / 3600:.1f}",
+    ]))
+(out / "protocol_summary.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+print("\n".join(lines))
+print(f"[report] {len(rows)} runs; per-task reports and all_tasks_metrics.csv in {out}")
+PY
+  [[ "${#failures[@]}" -eq 0 ]]
+}
+
 subcommand="${1:-help}"
 [[ "$#" -gt 0 ]] && shift
 case "$subcommand" in
@@ -281,6 +394,7 @@ case "$subcommand" in
   smoke) cmd_smoke "$@" ;;
   run) cmd_run "$@" ;;
   validate) cmd_validate "$@" ;;
+  report) cmd_report "$@" ;;
   shell) exec bash -l ;;
   *) exec "$subcommand" "$@" ;;
 esac

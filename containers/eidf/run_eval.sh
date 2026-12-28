@@ -6,17 +6,19 @@
 #   containers/eidf/run_eval.sh smoke [task]
 #   RUN_VERSION=official-v01 containers/eidf/run_eval.sh run <task|core|tvm|all>...
 #   containers/eidf/run_eval.sh validate <run-version>
+#   containers/eidf/run_eval.sh report <run-version>...
 #   containers/eidf/run_eval.sh shell
 #
 # Environment:
 #   ENV_FILE      host model profile
 #                 (default: reproductions/async-swe-agents/.env.qwen35-9b)
-#   DATA_ROOT     host directory for outputs, logs, and TVM build caches
+#   DATA_ROOT     host directory for outputs, logs, reports, and TVM build caches
 #                 (default: $HOME/asyncodebench-data)
 #   RUNNER_IMAGE  runner image tag (default: asyncodebench-runner:v0.4.2)
 # RUN_VERSION, MODEL_TAG, RUN_SINGLE/RUN_SERIAL/RUN_ASYNC_PRIVATE/RUN_CAID/
-# RUN_ASYNC_MANAGER, CONTINUE_ON_ERROR, and CLEAN_IMAGES_AFTER_TASK are passed
-# through to the container when set.
+# RUN_ASYNC_MANAGER, CONTINUE_ON_ERROR, CLEAN_IMAGES_AFTER_TASK, and
+# REPORT_ALLOW_INVALID are passed through to the container when set. MODEL_TAG
+# set in ENV_FILE takes precedence, so use one ENV_FILE per model.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -28,6 +30,7 @@ runner_outputs=/opt/asyncodebench/reproductions/async-swe-agents/outputs
 passthrough_env=(
   RUN_VERSION MODEL_TAG CONTINUE_ON_ERROR CLEAN_IMAGES_AFTER_TASK
   RUN_SINGLE RUN_SERIAL RUN_ASYNC_PRIVATE RUN_CAID RUN_ASYNC_MANAGER
+  REPORT_ALLOW_INVALID
 )
 
 build_image() {
@@ -105,7 +108,7 @@ case "$command" in
     build_image "$@"
     ;;
   help|-h|--help)
-    sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     ;;
   *)
     run_container "$@"

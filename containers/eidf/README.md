@@ -9,7 +9,7 @@ server settings as the registered v0.4 baseline
 | --- | --- |
 | `Dockerfile` | Runner image: this checkout with full Git history, the locked OpenHands SDK, and the frozen `uv` environment |
 | `run_eval.sh` | Host launcher: builds the image and runs it with the Docker socket, host networking, and data mounts |
-| `entrypoint.sh` | In-image commands: `check`, `smoke`, `run`, `validate`, `shell` |
+| `entrypoint.sh` | In-image commands: `check`, `smoke`, `run`, `validate`, `report`, `shell` |
 | `serve_qwen35_9b.sh` | vLLM server container on a GPU VM |
 | `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service |
 | `../../reproductions/async-swe-agents/configs/model_profiles/qwen35-9b.env.example` | Model profile |
@@ -153,6 +153,58 @@ Never reuse a `RUN_VERSION`. After an interruption or an infrastructure
 failure, keep the old directories and rerun the affected tasks with a new
 version.
 
+## 8. Reports
+
+```bash
+bash containers/eidf/run_eval.sh report official-v01
+```
+
+`report` runs `scripts/summarize_model_task_runs.py` for every core task that
+has runs under the given versions. It writes the per-task Markdown, CSV, and
+artifact index files, `all_tasks_metrics.csv`, and `protocol_summary.tsv`. List
+rerun versions after the original, for example `report official-v01
+official-v01-rerun1`; for each task and protocol the last existing version is
+used. Invalid bundles fail the task's report. `REPORT_ALLOW_INVALID=1` admits
+them for diagnosis only.
+
+`scripts/aggregate_model_task_results.py` builds the official aggregate. It
+requires all 19 tasks with the four- or five-protocol set, so it does not apply
+to a subset campaign.
+
+## Another checkpoint
+
+Use one model profile and one `MODEL_TAG` per checkpoint. A checkpoint must keep
+the Qwen3.5 chat template, because the `qwen3_coder` and `qwen3` parsers
+depend on it (`check` tests this). With the GPU Service, copy the checkpoint
+into the cache volume while a vLLM pod is running, then serve it under its own
+name:
+
+```bash
+ns=<namespace>; ft=qwen35-9b-ft1; ckpt_id=<training-run-or-weights-sha>
+pod=$(kubectl -n $ns get pod -l app=asyncodebench-vllm-qwen35-9b -o name | head -n 1)
+kubectl -n $ns exec "$pod" -- mkdir -p /cache/checkpoints
+kubectl -n $ns cp /path/to/merged-checkpoint "${pod#pod/}:/cache/checkpoints/$ft"
+kubectl -n $ns delete job asyncodebench-vllm-qwen35-9b
+
+sed -e "s/<namespace>/$ns/g" -e "s/<vm-username>/$USER/g" \
+    -e "s#\"serve\", \"Qwen/Qwen3.5-9B\"#\"serve\", \"/cache/checkpoints/$ft\"#" \
+    -e '/--revision=/d' \
+    -e "s#--served-model-name=Qwen/Qwen3.5-9B#--served-model-name=$ft#" \
+    containers/eidf/k8s/vllm-qwen35-9b.yaml > ~/vllm-$ft.yaml
+kubectl -n $ns apply -f ~/vllm-$ft.yaml
+
+sed -e "s#openai/Qwen/Qwen3.5-9B#openai/$ft#g" \
+    -e "s#\"model\":\"Qwen/Qwen3.5-9B\",\"revision\":\"[0-9a-f]*\"#\"model\":\"/cache/checkpoints/$ft\",\"revision\":\"$ckpt_id\"#" \
+    -e "s#^MODEL_TAG=.*#MODEL_TAG=$ft#" \
+    reproductions/async-swe-agents/.env.qwen35-9b > reproductions/async-swe-agents/.env.$ft
+```
+
+Then run `check`, `run`, and `report` with
+`ENV_FILE=reproductions/async-swe-agents/.env.$ft`. The Job keeps its name and
+label, so the port-forward loop keeps working. Merge LoRA adapters into full
+weights first. The 60 GiB cache volume holds the base model and about two
+full-weight checkpoints.
+
 ## Outputs
 
 Under `DATA_ROOT` (default `~/asyncodebench-data`):
@@ -162,6 +214,7 @@ outputs/asyncodebench/v0.3/qwen35-9b/<task>/<protocol>/<run-version>/
 outputs/pr_hard/v0.4/<model>/<apache-tvm-task>/<protocol>/<run-version>/
 logs/<run-version>/<task>.log
 logs/<run-version>/validation.tsv
+reports/<model-tag>/<run-version>/protocol_summary.tsv
 ```
 
 To revalidate later, run `bash containers/eidf/run_eval.sh validate <run-version>`.
