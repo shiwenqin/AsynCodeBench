@@ -1,0 +1,182 @@
+# AsynCodeBench on EIDF with Qwen3.5-9B
+
+These files package the native five-protocol harness as a Docker image and
+serve `Qwen/Qwen3.5-9B` with vLLM. They use the same model, sampling, and
+server settings as the registered v0.4 baseline
+[`qwen35-9b-wcwidth-single-v01`](../../manifests/release/v0.4/baselines/qwen35-9b-wcwidth-single-v01/run_metadata.json).
+
+| File | Purpose |
+| --- | --- |
+| `Dockerfile` | Runner image: this checkout with full Git history, the locked OpenHands SDK, and the frozen `uv` environment |
+| `run_eval.sh` | Host launcher: builds the image and runs it with the Docker socket, host networking, and data mounts |
+| `entrypoint.sh` | In-image commands: `check`, `smoke`, `run`, `validate`, `shell` |
+| `serve_qwen35_9b.sh` | vLLM server container on a GPU VM |
+| `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service |
+| `../../reproductions/async-swe-agents/configs/model_profiles/qwen35-9b.env.example` | Model profile |
+
+## How it fits together
+
+```text
+EIDF VM with Docker
+  asyncodebench-runner container   (--network host, host Docker socket)
+    |  docker run / docker buildx  (host daemon)
+    v
+  OpenHands workspace container    (host network, one per protocol run;
+    |                                specialists use git worktrees inside it)
+    |  OpenAI-compatible requests to http://127.0.0.1:8007/v1
+    v
+  vLLM serving Qwen/Qwen3.5-9B
+    A. container on the same GPU VM            serve_qwen35_9b.sh
+    B. GPU Service Job + kubectl port-forward  k8s/vllm-qwen35-9b.yaml
+```
+
+The harness starts its own Docker containers. It cannot run inside a GPU
+Service pod, so it always runs on a VM. Option A matches the topology of the
+validated baseline and is preferred. Option B is for projects whose GPUs come
+only from the GPU Service.
+
+## Host requirements
+
+- Linux `x86_64` VM with Docker Engine, and your user in the `docker` group.
+  The runner gets the Docker socket, which is root-equivalent on that VM.
+- Option A only: a GPU VM flavour (requested through the EIDF helpdesk), an
+  NVIDIA driver, and the NVIDIA Container Toolkit.
+- Option B only: `kubectl` access to your GPU Service namespace from the VM.
+- Disk for Docker: 150 GB or more free on the partition that holds Docker's
+  data root (`docker info --format '{{.DockerRootDir}}'`, usually
+  `/var/lib/docker`), not just in your home directory. This holds the vLLM
+  image, 19 task images (the four TVM images are about 9 GB), and the derived
+  OpenHands images. The model cache needs about 20 GB more.
+- CPU: the four TVM tasks run each workspace with `--cpus 28` and build with
+  `--parallel 28`, and validation rejects other values. They need a Docker
+  host with at least 28 CPUs and, as an estimate, 64 GB of RAM. The 15 core
+  tasks run on a small VM. `run` refuses TVM tasks on a host with fewer CPUs.
+- Outbound access to Docker Hub, ghcr.io, GitHub, PyPI, and Hugging Face.
+
+## 1. Check out on EIDF
+
+```bash
+git clone https://github.com/KaituoZhang/AsynCodeBench.git
+cd AsynCodeBench
+```
+
+Use a full clone. Async-Manager compares its sources against a frozen
+revision, so `--depth 1` does not work. Bring these files over with Git (for
+example, through a fork). Do not copy a Windows working tree, because its
+CRLF line endings break the shell scripts.
+
+## 2. Build the runner image
+
+```bash
+bash containers/eidf/run_eval.sh build
+```
+
+The image is built for your UID so that outputs stay owned by you. Rebuild it
+after you pull new commits; the checkout is baked into the image.
+
+## 3. Start the model server
+
+Option A, on the GPU VM:
+
+```bash
+bash containers/eidf/serve_qwen35_9b.sh 0 8007
+```
+
+The script waits until `/v1/models` responds, then prints the vLLM version and
+the KV-cache lines from the startup log. Check that the reported maximum
+concurrency at 131,072 tokens is at least 1 (ideally about 4). The baseline
+ran on an A100 80GB; EIDF GPU VMs list A100 40GB.
+
+Option B, from the VM. First edit `<namespace>` and verify the EIDF-specific
+fields in the manifest, then:
+
+```bash
+kubectl -n <namespace> apply -f containers/eidf/k8s/vllm-qwen35-9b.yaml
+kubectl -n <namespace> wait --for=condition=ready pod \
+  -l app=asyncodebench-vllm-qwen35-9b --timeout=60m
+
+# Keep this running in its own tmux window for the whole campaign.
+while true; do
+  kubectl -n <namespace> port-forward \
+    "$(kubectl -n <namespace> get pod -l app=asyncodebench-vllm-qwen35-9b -o name | head -n 1)" \
+    8007:8007
+  sleep 2
+done
+```
+
+## 4. Create the model profile
+
+```bash
+cp reproductions/async-swe-agents/configs/model_profiles/qwen35-9b.env.example \
+   reproductions/async-swe-agents/.env.qwen35-9b
+```
+
+This is the default `ENV_FILE`. It is ignored by Git and excluded from the
+image. It is mounted at run time.
+
+## 5. Run the gates
+
+```bash
+bash containers/eidf/run_eval.sh check
+```
+
+This checks that the served model and context length match the profile, that
+a host-network container can reach vLLM, and that thinking plus structured
+tool calls parse correctly. It then runs `asyncodebench doctor` and a
+five-protocol dry-run.
+
+## 6. Smoke test
+
+```bash
+bash containers/eidf/run_eval.sh smoke cachetools
+```
+
+The smoke runs all five protocols on a two-iteration budget and validates the
+bundles. Smoke runs deviate from the official profile and never enter results.
+
+## 7. Official runs
+
+Run inside `tmux`, because a full campaign takes days:
+
+```bash
+RUN_VERSION=official-v01 bash containers/eidf/run_eval.sh run all
+```
+
+`run` accepts task names and the groups `core` (15 tasks), `tvm` (4), and
+`all` (19). Tasks run one after another, and each task runs its five protocols
+in sequence. To run a single protocol, set the wrapper flags, for example
+`RUN_SINGLE=1 RUN_SERIAL=0 RUN_ASYNC_PRIVATE=0 RUN_CAID=0 RUN_ASYNC_MANAGER=0`.
+On a small disk, set `CLEAN_IMAGES_AFTER_TASK=1` to remove each task image
+after its run.
+
+Never reuse a `RUN_VERSION`. After an interruption or an infrastructure
+failure, keep the old directories and rerun the affected tasks with a new
+version.
+
+## Outputs
+
+Under `DATA_ROOT` (default `~/asyncodebench-data`):
+
+```text
+outputs/asyncodebench/v0.3/qwen35-9b/<task>/<protocol>/<run-version>/
+outputs/pr_hard/v0.4/<model>/<apache-tvm-task>/<protocol>/<run-version>/
+logs/<run-version>/<task>.log
+logs/<run-version>/validation.tsv
+```
+
+To revalidate later, run `bash containers/eidf/run_eval.sh validate <run-version>`.
+For metric aggregation, see
+[`docs/MODEL_EXPERIMENT_RUNBOOK.md`](../../docs/MODEL_EXPERIMENT_RUNBOOK.md).
+
+## Comparability notes
+
+- The baseline server ran vLLM `0.28.1rc1.dev87`. The default image is the
+  nearest published release, `v0.28.0`. `check` prints the version in use, and
+  `run_metadata.json` records it. Report it with your results.
+- Lowering `--max-model-len` or `--max-num-seqs` to fit a smaller GPU changes
+  the serving profile. Update the profile JSON and `LLM_MAX_INPUT_TOKENS`
+  together, and report the result separately from the baseline profile.
+- GPU Service pods have a default active deadline of 5 days. Split a long
+  campaign into task subsets that use the same `RUN_VERSION`. A dropped
+  port-forward during a run is an infrastructure failure, and that run must
+  be repeated.

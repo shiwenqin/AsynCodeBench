@@ -1,0 +1,17 @@
+# BuildKit reads this file for `docker build -f containers/eidf/Dockerfile .`.
+# Keep credentials, local environments, and run state out of the image. Do not
+# exclude .git: run metadata and the Async-Manager source guard read it.
+**/.env
+**/.env.*
+!**/.env.example
+**/.venv
+**/.venv-*
+reproductions/software-agent-sdk
+reproductions/async-swe-agents/outputs
+reproductions/async-swe-agents/data
+outputs
+.cache
+data/repos
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
