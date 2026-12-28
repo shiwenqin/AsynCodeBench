@@ -1,0 +1,14 @@
+# Model cache volume for the vLLM Job in vllm-qwen35-9b.yaml. Create it once;
+# it outlives the Jobs, so the model downloads only on the first start.
+#
+#   kubectl -n <namespace> apply -f containers/eidf/k8s/hf-cache-pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: asyncodebench-hf-cache
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: csi-rbd-sc
+  resources:
+    requests:
+      storage: 60Gi

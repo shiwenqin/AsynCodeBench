@@ -11,7 +11,8 @@ server settings as the registered v0.4 baseline
 | `run_eval.sh` | Host launcher: builds the image and runs it with the Docker socket, host networking, and data mounts |
 | `entrypoint.sh` | In-image commands: `check`, `smoke`, `run`, `validate`, `report`, `shell` |
 | `serve_qwen35_9b.sh` | vLLM server container on a GPU VM |
-| `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service |
+| `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service (a Job) |
+| `k8s/hf-cache-pvc.yaml` | Model cache volume for that Job, created once |
 | `../../reproductions/async-swe-agents/configs/model_profiles/qwen35-9b.env.example` | Model profile |
 
 ## How it fits together
@@ -87,13 +88,14 @@ the KV-cache lines from the startup log. Check that the reported maximum
 concurrency at 131,072 tokens is at least 1 (ideally about 4). The baseline
 ran on an A100 80GB; EIDF GPU VMs list A100 40GB.
 
-Option B, from the VM. First edit `<namespace>` and verify the EIDF-specific
-fields in the manifest, then:
+Option B, from the VM. First fill in `<namespace>` and `<vm-username>` and
+verify the EIDF-specific fields in the manifest, then:
 
 ```bash
-kubectl -n <namespace> apply -f containers/eidf/k8s/vllm-qwen35-9b.yaml
-kubectl -n <namespace> wait --for=condition=ready pod \
-  -l app=asyncodebench-vllm-qwen35-9b --timeout=60m
+kubectl -n <namespace> apply -f containers/eidf/k8s/hf-cache-pvc.yaml   # once
+# EIDF requires generateName for Jobs, so use create, not apply.
+kubectl -n <namespace> create -f containers/eidf/k8s/vllm-qwen35-9b.yaml
+kubectl -n <namespace> get pods -l app=asyncodebench-vllm-qwen35-9b -w
 
 # Keep this running in its own tmux window for the whole campaign.
 while true; do
@@ -184,14 +186,14 @@ ns=<namespace>; ft=qwen35-9b-ft1; ckpt_id=<training-run-or-weights-sha>
 pod=$(kubectl -n $ns get pod -l app=asyncodebench-vllm-qwen35-9b -o name | head -n 1)
 kubectl -n $ns exec "$pod" -- mkdir -p /cache/checkpoints
 kubectl -n $ns cp /path/to/merged-checkpoint "${pod#pod/}:/cache/checkpoints/$ft"
-kubectl -n $ns delete job asyncodebench-vllm-qwen35-9b
+kubectl -n $ns delete job -l app=asyncodebench-vllm-qwen35-9b
 
 sed -e "s/<namespace>/$ns/g" -e "s/<vm-username>/$USER/g" \
     -e "s#\"serve\", \"Qwen/Qwen3.5-9B\"#\"serve\", \"/cache/checkpoints/$ft\"#" \
     -e '/--revision=/d' \
     -e "s#--served-model-name=Qwen/Qwen3.5-9B#--served-model-name=$ft#" \
     containers/eidf/k8s/vllm-qwen35-9b.yaml > ~/vllm-$ft.yaml
-kubectl -n $ns apply -f ~/vllm-$ft.yaml
+kubectl -n $ns create -f ~/vllm-$ft.yaml
 
 sed -e "s#openai/Qwen/Qwen3.5-9B#openai/$ft#g" \
     -e "s#\"model\":\"Qwen/Qwen3.5-9B\",\"revision\":\"[0-9a-f]*\"#\"model\":\"/cache/checkpoints/$ft\",\"revision\":\"$ckpt_id\"#" \
@@ -200,8 +202,8 @@ sed -e "s#openai/Qwen/Qwen3.5-9B#openai/$ft#g" \
 ```
 
 Then run `check`, `run`, and `report` with
-`ENV_FILE=reproductions/async-swe-agents/.env.$ft`. The Job keeps its name and
-label, so the port-forward loop keeps working. Merge LoRA adapters into full
+`ENV_FILE=reproductions/async-swe-agents/.env.$ft`. The new Job keeps the
+`app` label, so the port-forward loop keeps working. Merge LoRA adapters into full
 weights first. The 60 GiB cache volume holds the base model and about two
 full-weight checkpoints.
 

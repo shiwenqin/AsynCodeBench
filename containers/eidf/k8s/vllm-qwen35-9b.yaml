@@ -5,29 +5,24 @@
 # stays on a project VM with Docker and reaches this server through
 # `kubectl port-forward` (see containers/eidf/README.md).
 #
-# Before applying, replace <namespace> with your project namespace (for example
-# eidf000ns) and <vm-username> with your project VM username (the eidf/user
-# label policy), and check the queue label, storage class, and GPU product
-# against https://docs.eidf.ac.uk/services/gpuservice/. Server flags match
-# containers/eidf/serve_qwen35_9b.sh.
+# Before submitting, replace <namespace> with your project namespace (for
+# example eidf000ns) and <vm-username> with your project VM username (the
+# eidf/user label policy), and check the queue label and GPU product against
+# https://docs.eidf.ac.uk/services/gpuservice/. Server flags match
+# containers/eidf/serve_qwen35_9b.sh. It mounts the volume from
+# hf-cache-pvc.yaml.
 #
-#   kubectl -n <namespace> apply -f containers/eidf/k8s/vllm-qwen35-9b.yaml
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: asyncodebench-hf-cache
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: csi-rbd-sc
-  resources:
-    requests:
-      storage: 60Gi
----
+# EIDF requires Jobs to use generateName, which `kubectl apply` does not
+# support. Submit with create and address the Job by its app label:
+#
+#   kubectl -n <namespace> create -f containers/eidf/k8s/vllm-qwen35-9b.yaml
+#   kubectl -n <namespace> delete job -l app=asyncodebench-vllm-qwen35-9b
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asyncodebench-vllm-qwen35-9b
+  generateName: asyncodebench-vllm-qwen35-9b-
   labels:
+    app: asyncodebench-vllm-qwen35-9b
     kueue.x-k8s.io/queue-name: <namespace>-user-queue
     eidf/user: <vm-username>
 spec:
