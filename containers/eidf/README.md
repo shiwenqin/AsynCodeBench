@@ -13,6 +13,7 @@ server settings as the registered v0.4 baseline
 | `serve_qwen35_9b.sh` | vLLM server container on a GPU VM |
 | `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service (a Job) |
 | `k8s/hf-cache-pvc.yaml` | Model cache volume for that Job, created once |
+| `k8s/port_forward.sh` | Health-checked `kubectl port-forward` from the VM to that Job |
 | `../../reproductions/async-swe-agents/configs/model_profiles/qwen35-9b.env.example` | Model profile |
 
 ## How it fits together
@@ -98,13 +99,13 @@ kubectl -n <namespace> create -f containers/eidf/k8s/vllm-qwen35-9b.yaml
 kubectl -n <namespace> get pods -l app=asyncodebench-vllm-qwen35-9b -w
 
 # Keep this running in its own tmux window for the whole campaign.
-while true; do
-  kubectl -n <namespace> port-forward \
-    "$(kubectl -n <namespace> get pod -l app=asyncodebench-vllm-qwen35-9b -o name | head -n 1)" \
-    8007:8007
-  sleep 2
-done
+bash containers/eidf/k8s/port_forward.sh <namespace>
 ```
+
+`kubectl port-forward` can keep running after its tunnel to the pod has died,
+and every model request then fails with `Connection error`. `port_forward.sh`
+requests `/v1/models` through the tunnel every 10 seconds and restarts the
+forward after two failed checks. It also waits for the pod to be ready.
 
 ## 4. Create the model profile
 
@@ -204,7 +205,7 @@ sed -e "s#openai/Qwen/Qwen3.5-9B#openai/$ft#g" \
 
 Then run `check`, `run`, and `report` with
 `ENV_FILE=reproductions/async-swe-agents/.env.$ft`. The new Job keeps the
-`app` label, so the port-forward loop keeps working. Merge LoRA adapters into full
+`app` label, so `port_forward.sh` switches to the new pod by itself. Merge LoRA adapters into full
 weights first. The 60 GiB cache volume holds the base model and about two
 full-weight checkpoints.
 
