@@ -10,6 +10,7 @@ server settings as the registered v0.4 baseline
 | `Dockerfile` | Runner image: this checkout with full Git history, the locked OpenHands SDK, and the frozen `uv` environment |
 | `run_eval.sh` | Host launcher: builds the image and runs it with the Docker socket, host networking, and data mounts |
 | `entrypoint.sh` | In-image commands: `check`, `smoke`, `run`, `validate`, `report`, `shell` |
+| `status.py` | Campaign progress table, run on the VM with `python3` |
 | `serve_qwen35_9b.sh` | vLLM server container on a GPU VM |
 | `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service (a Job) |
 | `k8s/hf-cache-pvc.yaml` | Model cache volume for that Job, created once |
@@ -158,6 +159,20 @@ after its run.
 Never reuse a `RUN_VERSION`. After an interruption or an infrastructure
 failure, keep the old directories and rerun the affected tasks with a new
 version.
+
+To follow progress, in any window and while runs continue:
+
+```bash
+python3 containers/eidf/status.py --protocols "single serial_specialists async_private" \
+  official-v01 official-v01-rerun1
+```
+
+It prints one row per task and protocol for the last listed version that has
+the run: the state (`valid`, `invalid`, `review_required`, `running`,
+`no_bundle` for a run that stopped without a bundle, or `not_started`), final
+tests passed out of collected, whether the task was solved, and the hard
+failures or the agents' stop reasons. A per-protocol summary follows. The
+state is the one the harness recorded; `validate` is the authoritative check.
 
 ## 8. Reports
 
