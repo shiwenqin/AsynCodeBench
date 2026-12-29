@@ -167,7 +167,8 @@ artifact index files, `all_tasks_metrics.csv`, and `protocol_summary.tsv`. List
 rerun versions after the original, for example `report official-v01
 official-v01-rerun1`; for each task and protocol the last existing version is
 used. Invalid bundles fail the task's report. `REPORT_ALLOW_INVALID=1` admits
-them for diagnosis only.
+them for diagnosis only. `REPORT_PROTOCOLS` limits the report to some
+protocols, for example `REPORT_PROTOCOLS="single serial_specialists async_private"`.
 
 `scripts/aggregate_model_task_results.py` builds the official aggregate. It
 requires all 19 tasks with the four- or five-protocol set, so it does not apply

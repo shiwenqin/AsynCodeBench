@@ -283,15 +283,22 @@ cmd_report() {
   local out
   out="${data_root:-$HOME/asyncodebench-data}/reports/$MODEL_TAG/$(IFS=+; echo "$*")"
   mkdir -p "$out"
-  local extra=() failures=() run_args=() labels=()
+  local extra=() failures=() run_args=() labels=() protocols=()
   local task protocol version run_dir chosen chosen_version
   if [[ "${REPORT_ALLOW_INVALID:-0}" == "1" ]]; then
     extra=(--allow-invalid-bundle)
   fi
+  read -r -a protocols <<<"${REPORT_PROTOCOLS:-single serial_specialists async_private caid_manager async_manager}"
+  for protocol in "${protocols[@]}"; do
+    case "$protocol" in
+      single|serial_specialists|async_private|caid_manager|async_manager) ;;
+      *) echo "Unknown protocol in REPORT_PROTOCOLS: $protocol" >&2; exit 2 ;;
+    esac
+  done
   for task in "${core_tasks[@]}"; do
     run_args=()
     labels=()
-    for protocol in single serial_specialists async_private caid_manager async_manager; do
+    for protocol in "${protocols[@]}"; do
       chosen=""
       for version in "$@"; do
         run_dir="reproductions/async-swe-agents/outputs/asyncodebench/v0.3/$MODEL_TAG/$task/$protocol/$version"
