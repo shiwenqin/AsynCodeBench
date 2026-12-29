@@ -60,6 +60,12 @@ spec:
           env:
             - name: HF_HOME
               value: /cache/huggingface
+            # vLLM closes idle keep-alive connections after 5 s by default,
+            # sooner than clients expire their pooled ones. When the server
+            # closes first, kubectl port-forward fails and drops every open
+            # request, so keep idle connections open well past client expiry.
+            - name: VLLM_HTTP_TIMEOUT_KEEP_ALIVE
+              value: "3600"
             - name: VLLM_USE_FLASHINFER_SAMPLER
               value: "0"
             - name: PYTORCH_CUDA_ALLOC_CONF

@@ -105,7 +105,10 @@ bash containers/eidf/k8s/port_forward.sh <namespace>
 `kubectl port-forward` can keep running after its tunnel to the pod has died,
 and every model request then fails with `Connection error`. `port_forward.sh`
 requests `/v1/models` through the tunnel every 10 seconds and restarts the
-forward after two failed checks. It also waits for the pod to be ready.
+forward after two failed checks. It also waits for the pod to be ready. The
+Job sets `VLLM_HTTP_TIMEOUT_KEEP_ALIVE=3600`: with vLLM's 5-second default,
+the server closes pooled connections that clients still reuse, and each such
+close tears down the whole forward.
 
 ## 4. Create the model profile
 
