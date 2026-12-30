@@ -11,6 +11,7 @@ server settings as the registered v0.4 baseline
 | `run_eval.sh` | Host launcher: builds the image and runs it with the Docker socket, host networking, and data mounts |
 | `entrypoint.sh` | In-image commands: `check`, `smoke`, `run`, `validate`, `report`, `shell` |
 | `status.py` | Campaign progress table, run on the VM with `python3` |
+| `merge_lora.py` | Merges a PEFT LoRA adapter into a copy of the base checkpoint, run in the vLLM pod |
 | `serve_qwen35_9b.sh` | vLLM server container on a GPU VM |
 | `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service (a Job) |
 | `k8s/hf-cache-pvc.yaml` | Model cache volume for that Job, created once |
@@ -193,19 +194,41 @@ protocols, for example `REPORT_PROTOCOLS="single serial_specialists async_privat
 requires all 19 tasks with the four- or five-protocol set, so it does not apply
 to a subset campaign.
 
-## Another checkpoint
+## Another checkpoint or a LoRA adapter
 
-Use one model profile and one `MODEL_TAG` per checkpoint. A checkpoint must keep
-the Qwen3.5 chat template, because the `qwen3_coder` and `qwen3` parsers
-depend on it (`check` tests this). With the GPU Service, copy the checkpoint
-into the cache volume while a vLLM pod is running, then serve it under its own
-name:
+Use one model profile, one `MODEL_TAG`, and a `RUN_VERSION` of its own per
+checkpoint; logs are grouped by `RUN_VERSION` only. A checkpoint must keep the
+Qwen3.5 chat template, because the `qwen3_coder` and `qwen3` parsers depend on
+it (`check` tests this).
+
+A PEFT LoRA adapter (`adapter_config.json` and `adapter_model.safetensors`) is
+merged into a full copy of the base model with `merge_lora.py`, which keeps the
+base files and shard layout so the merge is served with the base model's
+flags. Serving adapters through vLLM's LoRA path instead would change the
+kernels and throughput that the runtime metrics compare. Run the merge in a
+running vLLM pod, which has torch, the base weights, and the memory:
 
 ```bash
-ns=<namespace>; ft=qwen35-9b-ft1; ckpt_id=<training-run-or-weights-sha>
-pod=$(kubectl -n $ns get pod -l app=asyncodebench-vllm-qwen35-9b -o name | head -n 1)
-kubectl -n $ns exec "$pod" -- mkdir -p /cache/checkpoints
-kubectl -n $ns cp /path/to/merged-checkpoint "${pod#pod/}:/cache/checkpoints/$ft"
+ns=<namespace>; a=ft1; ft=qwen35-9b-$a        # adapter files in ~/adapters/$a on the VM
+pod=$(kubectl -n $ns get pod -l app=asyncodebench-vllm-qwen35-9b \
+  --field-selector=status.phase=Running -o name | head -n 1)
+kubectl -n $ns exec "$pod" -- mkdir -p /cache/adapters /cache/checkpoints
+kubectl -n $ns exec "$pod" -- df -h /cache    # each merged checkpoint needs about 20 GB
+kubectl -n $ns cp containers/eidf/merge_lora.py "${pod#pod/}:/cache/adapters/merge_lora.py"
+kubectl -n $ns cp ~/adapters/$a "${pod#pod/}:/cache/adapters/$a"
+kubectl -n $ns exec "$pod" -- python3 /cache/adapters/merge_lora.py \
+  --base /cache/huggingface/hub/models--Qwen--Qwen3.5-9B/snapshots/c202236235762e1c871ad0ccb60c8ee5ba337b9a \
+  --adapter /cache/adapters/$a --out /cache/checkpoints/$ft
+ckpt_id=lora-$(sha256sum ~/adapters/$a/adapter_model.safetensors | cut -c1-16)
+```
+
+The merged checkpoint records the adapter's hashes in `merge_info.json`. For a
+full checkpoint, copy it instead with
+`kubectl -n $ns cp /path/to/checkpoint "${pod#pod/}:/cache/checkpoints/$ft"`
+and set `ckpt_id` to its training run or weights hash. Then serve it under its
+own name:
+
+```bash
 kubectl -n $ns delete job -l app=asyncodebench-vllm-qwen35-9b
 
 sed -e "s/<namespace>/$ns/g" -e "s/<vm-username>/$USER/g" \
@@ -222,10 +245,11 @@ sed -e "s#openai/Qwen/Qwen3.5-9B#openai/$ft#g" \
 ```
 
 Then run `check`, `run`, and `report` with
-`ENV_FILE=reproductions/async-swe-agents/.env.$ft`. The new Job keeps the
-`app` label, so `port_forward.sh` switches to the new pod by itself. Merge LoRA adapters into full
-weights first. The 60 GiB cache volume holds the base model and about two
-full-weight checkpoints.
+`ENV_FILE=reproductions/async-swe-agents/.env.$ft`, and `status.py` with
+`--model-tag $ft`. The new Job keeps the `app` label, so `port_forward.sh`
+switches to the new pod by itself. The 60 GiB cache volume holds the base model
+and about two full-weight checkpoints. To make room, delete a checkpoint after
+its campaign; an adapter can be merged again.
 
 ## Outputs
 
