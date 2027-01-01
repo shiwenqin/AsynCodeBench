@@ -15,6 +15,7 @@ States come from the run bundle that the harness writes when a run ends.
 import argparse
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -24,9 +25,21 @@ CORE_TASKS = [
     "flask", "python-rsa", "cookiecutter",
 ]
 PROTOCOLS = ["single", "serial_specialists", "async_private", "caid_manager", "async_manager"]
-STATES = ["valid", "review_required", "invalid", "running", "no_bundle", "not_started"]
+STATES = ["valid", "review_required", "invalid", "running", "stalled", "no_bundle", "not_started"]
 # A run directory without a bundle counts as running while it is still being written.
 RUNNING_WINDOW_SECONDS = 15 * 60
+
+
+def runner_active():
+    """True or False when Docker can tell whether a runner container is up, else None."""
+    try:
+        result = subprocess.run(
+            ["docker", "ps", "--filter", "name=asyncodebench-runner-", "--format", "{{.Names}}"],
+            capture_output=True, text=True, timeout=20, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return bool(result.stdout.strip())
 
 
 def last_write(run_dir):
@@ -58,6 +71,9 @@ def inspect(run_dir):
         idle = time.time() - last_write(run_dir)
         if idle < RUNNING_WINDOW_SECONDS:
             return "running", None, None, False, f"last write {idle / 60:.0f} min ago"
+        if runner_active():
+            return ("stalled", None, None, False,
+                    f"no writes for {idle / 60:.0f} min while a runner is up; check vLLM")
         return "no_bundle", None, None, False, f"crashed or stopped; last write {idle / 3600:.1f} h ago"
     bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
     final = bundle.get("final_test") or {}

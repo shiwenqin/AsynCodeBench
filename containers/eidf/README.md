@@ -170,7 +170,8 @@ python3 containers/eidf/status.py --protocols "single serial_specialists async_p
 
 It prints one row per task and protocol for the last listed version that has
 the run: the state (`valid`, `invalid`, `review_required`, `running`,
-`no_bundle` for a run that stopped without a bundle, or `not_started`), final
+`stalled` for a run without writes for 15 minutes while a runner container is
+up, `no_bundle` for a run that stopped without a bundle, or `not_started`), final
 tests passed out of collected, whether the task was solved, and the hard
 failures or the agents' stop reasons. A per-protocol summary follows. The
 state is the one the harness recorded; `validate` is the authoritative check.
