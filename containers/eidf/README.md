@@ -12,6 +12,7 @@ server settings as the registered v0.4 baseline
 | `entrypoint.sh` | In-image commands: `check`, `smoke`, `run`, `validate`, `report`, `shell` |
 | `status.py` | Campaign progress table, run on the VM with `python3` |
 | `merge_lora.py` | Merges a PEFT LoRA adapter into a copy of the base checkpoint, run in the vLLM pod |
+| `compare.py` | Side-by-side comparison of model versions, run on the VM with `python3` |
 | `serve_qwen35_9b.sh` | vLLM server container on a GPU VM |
 | `k8s/vllm-qwen35-9b.yaml` | Alternative vLLM server on the EIDF GPU Service (a Job) |
 | `k8s/hf-cache-pvc.yaml` | Model cache volume for that Job, created once |
@@ -251,6 +252,36 @@ Then run `check`, `run`, and `report` with
 switches to the new pod by itself. The 60 GiB cache volume holds the base model
 and about two full-weight checkpoints. To make room, delete a checkpoint after
 its campaign; an adapter can be merged again.
+
+### Comparing checkpoints
+
+`compare.py` reads the run bundles of several models and pairs their runs by
+task and protocol. Give each model as `LABEL=MODEL_TAG:VERSION[,VERSION...]`,
+the reference model first and reruns after the version they replace:
+
+```bash
+python3 containers/eidf/compare.py --protocols "single serial_specialists async_private" \
+  --csv ~/asyncodebench-data/reports/compare.csv \
+  base=qwen35-9b:base-v01,base-v01-r2 \
+  ft1=qwen35-9b-ft1:ft1-v01
+```
+
+It prints four things:
+- one line per model with its served model name, to confirm which checkpoint
+  each campaign ran against;
+- the pass rate of every task and protocol with the difference to the
+  reference;
+- a per-protocol summary of solved tasks, mean pass rate, final-integrated
+  ADPR, tokens, model calls, and runtime;
+- the paired differences to the reference, with a 95% bootstrap interval
+  that resamples tasks, and counts of tasks that did better, the same, or worse.
+
+Only valid bundles count. The summaries use the tasks for which every model has
+a valid run and name the tasks they leave out. A run whose tests failed to
+collect or timed out is scored against the task's full test count, as in
+`report`. With one run per task and protocol, the interval covers task
+variation and sampling noise together; an interval that includes 0 is not
+evidence of a difference.
 
 ## Outputs
 
